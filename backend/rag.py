@@ -21,7 +21,7 @@ load_dotenv()
 app = FastAPI()
 app.add_middleware(
  CORSMiddleware,
- allow_origins=["https://frontend.vercel.app", "http://127.0.0.1:5500","http://localhost:5500"],
+ allow_origins=["https://doc-bot-beryl.vercel.app"],
  allow_methods=["POST"],
  allow_headers=["Content-Type"],
 )
