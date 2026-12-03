@@ -13,11 +13,13 @@ from tempfile import TemporaryDirectory
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import time
 load_dotenv()
 
 app = FastAPI()
+app.mount("/static", StaticFiles(directory="static"), name="static")
 app.add_middleware(
  CORSMiddleware,
  allow_origins=["http://localhost:5500", "http://127.0.0.1:5500"],
