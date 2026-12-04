@@ -19,15 +19,23 @@ import time
 load_dotenv()
 
 app = FastAPI()
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR/"frontend"
+
 app.add_middleware(
- CORSMiddleware,
- allow_origins=["https://doc-bot-beryl.vercel.app"],
- allow_methods=["POST"],
- allow_headers=["Content-Type"],
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["POST"],
+    allow_headers=["*"],
 )
 
 class AskRequest(BaseModel):
   question: str
+
+@app.get("/api/health")
+def health():
+    return {"status": "Backend is working"}
 
 def hybrid_retriever(chunks, vector_db):
   keyword_search = BM25Retriever.from_documents(chunks, k=3)
@@ -95,3 +103,6 @@ def ask_question(request: AskRequest):
  response = rag_chain.invoke({"context": context, "question": request.question})
  print(f"LLM response time: {time.perf_counter() - start:.2f}s")
  return {"answer": response.content}
+
+
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True))

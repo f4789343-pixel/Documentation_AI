@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Documentation Bot</title>
+  <title>doc-bot</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
     :root {
       --black: #000000;
@@ -493,7 +494,6 @@
   </main>
 
   <script>
-    const apiBase = "https://doc-bot-beryl.vercel.app";
     const uploadForm = document.getElementById("upload-form");
     const askForm = document.getElementById("ask-form");
     const uploadButton = document.getElementById("upload-button");
@@ -504,7 +504,12 @@
     const documentInput = document.getElementById("document");
     const selectedFilesList = document.getElementById("selected-files");
     let selectedFiles = [];
+    const uploadedFileKeys = new Set();
     let hasUploadedDocument = false;
+
+    function fileKey(file) {
+      return `${file.name}:${file.size}:${file.lastModified}`;
+    }
 
     async function readResponse(response) {
       const data = await response.json();
@@ -558,11 +563,11 @@
 
     documentInput.addEventListener("change", () => {
       const selectedKeys = new Set(
-        selectedFiles.map((file) => `${file.name}:${file.size}:${file.lastModified}`)
+        selectedFiles.map(fileKey)
       );
 
       for (const file of documentInput.files) {
-        const key = `${file.name}:${file.size}:${file.lastModified}`;
+        const key = fileKey(file);
         if (!selectedKeys.has(key)) {
           selectedFiles.push(file);
           selectedKeys.add(key);
@@ -575,10 +580,14 @@
 
     uploadForm.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (selectedFiles.length === 0) return;
+      const filesToUpload = selectedFiles.filter((file) => !uploadedFileKeys.has(fileKey(file)));
+      if (filesToUpload.length === 0) {
+        uploadStatus.textContent = "All listed files have already been uploaded.";
+        return;
+      }
 
       const formData = new FormData();
-      for (const file of selectedFiles) {
+      for (const file of filesToUpload) {
         formData.append("files", file);
       }
       uploadButton.disabled = true;
@@ -587,13 +596,15 @@
       uploadStatus.textContent = "Uploading and processing document...";
 
       try {
-        const response = await fetch(`${apiBase}/upload`, {
+        const response = await fetch("/upload", {
           method: "POST",
           body: formData
         });
         const data = await readResponse(response);
+        for (const file of filesToUpload) {
+          uploadedFileKeys.add(fileKey(file));
+        }
         hasUploadedDocument = true;
-        selectedFiles = [];
         renderSelectedFiles();
         documentInput.value = "";
         chatMessages.replaceChildren();
@@ -621,7 +632,7 @@
       const reply = addMessage("assistant", "Thinking...");
 
       try {
-        const response = await fetch(`${apiBase}/ask`, {
+        const response = await fetch("/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ question })
