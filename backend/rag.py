@@ -1,6 +1,6 @@
 from langchain_community.document_loaders import (TextLoader,PyPDFLoader,CSVLoader,Docx2txtLoader)
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_huggingface import HuggingFaceEmbeddings
+#from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_chroma import Chroma
 from langchain_community.retrievers import BM25Retriever
 from langchain_classic.retrievers import EnsembleRetriever
@@ -65,7 +65,7 @@ def load_documents(files: list[UploadFile] = File(...)):
  text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
  chunks = text_splitter.split_documents(documents)
  start = time.perf_counter()
- embedding_model = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2") # If I use different dimension embedding model than previous one then I must have to change it's collection name.
+ embedding_model = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5") # If I use different dimension embedding model than previous one then I must have to change it's collection name.
  vector_db = Chroma(collection_name="information_bge_small_en_v1_5_384", embedding_function=embedding_model, persist_directory="./chroma_db")
  vector_db.add_documents(chunks)
  end = time.perf_counter()
