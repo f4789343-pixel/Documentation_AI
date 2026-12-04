@@ -13,23 +13,25 @@
 - **Github repository:** https://github.com/f4789343-pixel/Documentation_AI.git
 
 ### Optimization time(on average)
-- **upload time:** 12.85s
+- **upload time:** 1.46s
 - **Retrieval:** 0.18s
 - **Context preparation:** 0.00s
-- **LLM generation:** 7.03s
+- **LLM generation:**  3.39s
 - **total response time:** 7.20 seconds
   
 * Initial requests may take longer to respond cause of free render host.
 * generation timing is also vary by questions and server availability.
 * Upload time is varied by file size, multiple files may take upload time: 23.55 seconds.
+
 ## implementation
 * Load the documents using langchain_community.document_loaders
 * created splits for each document using the longchain RecursiveCharcterTextsplitter
-* converted the splits into embeddings(numerical vectors) using langchain HuggingfaceEmbeddings
-* Stored the embeddings into vector space using chroma
+* Generate embeddings with OpenRouter's hosted `openai/text-embedding-3-small` model, avoiding local model downloads.
+* Store vectors in an in-memory Chroma collection to avoid writes to Vercel's read-only application filesystem.
 * Use the stored vectors to search meanings in data, used mmr retriever.
 * To search based on user's question keywords, used BM25 retriever.
 * To search meaning, patterns with similar keywords search, I used hybrid search.
+* In-memory documents are temporary and may not be available if Vercel routes requests to another function instance or restarts one.
 * After finding the similar context based on the user's question.
 * Send the context and query to the LLM model, which is from chatOpenRouter.
 * It will return user interactive response using those chunks.

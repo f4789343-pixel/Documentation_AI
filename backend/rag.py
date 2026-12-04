@@ -4,9 +4,9 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
 from langchain_community.retrievers import BM25Retriever
 from langchain_classic.retrievers import EnsembleRetriever
-from langchain_community.embeddings import FastEmbedEmbeddings
 from langchain_openrouter import ChatOpenRouter
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.embeddings import Embeddings
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
@@ -15,6 +15,8 @@ from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+import os
+import requests
 import time
 load_dotenv()
 
@@ -32,6 +34,61 @@ app.add_middleware(
 
 class AskRequest(BaseModel):
   question: str
+
+class OpenRouterEmbeddings(Embeddings):
+  model_name = "openai/text-embedding-3-small"
+  batch_size = 64
+
+  def _embed(self, texts):
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+      raise HTTPException(status_code=503, detail="OPENROUTER_API_KEY is not configured.")
+
+    embeddings = []
+    for start_index in range(0, len(texts), self.batch_size):
+      batch = texts[start_index:start_index + self.batch_size]
+      try:
+        response = requests.post(
+          "https://openrouter.ai/api/v1/embeddings",
+          headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+          },
+          json={"model": self.model_name, "input": batch},
+          timeout=60,
+        )
+        response.raise_for_status()
+      except requests.HTTPError as error:
+        response_text = error.response.text[:500] if error.response is not None else str(error)
+        raise HTTPException(
+          status_code=502,
+          detail=f"OpenRouter embedding request failed: {response_text}",
+        ) from error
+      except requests.RequestException as error:
+        raise HTTPException(
+          status_code=502,
+          detail="Could not connect to OpenRouter embeddings.",
+        ) from error
+
+      try:
+        data = response.json()["data"]
+        indexed_embeddings = sorted(data, key=lambda item: item["index"])
+        if [item["index"] for item in indexed_embeddings] != list(range(len(batch))):
+          raise ValueError("Embedding response indexes did not match the request.")
+        embeddings.extend(item["embedding"] for item in indexed_embeddings)
+      except (KeyError, TypeError, ValueError, requests.exceptions.JSONDecodeError) as error:
+        raise HTTPException(
+          status_code=502,
+          detail="OpenRouter returned an invalid embedding response.",
+        ) from error
+
+    return embeddings
+
+  def embed_documents(self, texts):
+    return self._embed(texts)
+
+  def embed_query(self, text):
+    return self._embed([text])[0]
 
 @app.get("/api/health")
 def health():
@@ -65,8 +122,11 @@ def load_documents(files: list[UploadFile] = File(...)):
  text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
  chunks = text_splitter.split_documents(documents)
  start = time.perf_counter()
- embedding_model = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5",cache_dir="/tmp/fastembed_cache") # If I use different dimension embedding model than previous one then I must have to change it's collection name.
- vector_db = Chroma(collection_name="information_bge_small_en_v1_5_384", embedding_function=embedding_model, persist_directory="./chroma_db")
+ embedding_model = OpenRouterEmbeddings()
+ vector_db = Chroma(
+  collection_name="information_openrouter_text_embedding_3_small_1536",
+  embedding_function=embedding_model,
+ )
  vector_db.add_documents(chunks)
  end = time.perf_counter()
  print(f"embed storing: {end - start:.2f}s")
