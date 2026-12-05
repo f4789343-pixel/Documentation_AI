@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import time
 load_dotenv()
@@ -96,3 +97,5 @@ def ask_question(request: AskRequest):
  response = rag_chain.invoke({"context": context, "question": request.question})
  print(f"LLM response time: {time.perf_counter() - start:.2f}s")
  return {"answer": response.content}
+
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True))
