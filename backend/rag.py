@@ -59,7 +59,7 @@ def load_documents(files: list[UploadFile] = File(...)):
  text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
  chunks = text_splitter.split_documents(documents)
  start = time.perf_counter()
- embedding_model = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5") # If I use different dimension embedding model than previous one then I must have to change it's collection name.
+ embedding_model = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5",cache_dir="/tmp/fastembed_cache") # If I use different dimension embedding model than previous one then I must have to change it's collection name.
  vector_db = Chroma(collection_name="information_bge_small_en_v1_5_384", embedding_function=embedding_model, persist_directory="./chroma_db")
  vector_db.add_documents(chunks)
  end = time.perf_counter()
