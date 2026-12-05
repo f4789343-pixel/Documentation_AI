@@ -26,7 +26,7 @@
 ## implementation
 * Load the documents using langchain_community.document_loaders
 * created splits for each document using the longchain RecursiveCharcterTextsplitter
-* Generate embeddings with OpenRouter's hosted `openai/text-embedding-3-small` model, avoiding local model downloads.
+* Generate embeddings with hugging_face embeddings
 * Store vectors in an in-memory Chroma collection to avoid writes to Vercel's read-only application filesystem.
 * Use the stored vectors to search meanings in data, used mmr retriever.
 * To search based on user's question keywords, used BM25 retriever.
