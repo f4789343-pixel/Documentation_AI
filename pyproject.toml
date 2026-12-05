@@ -16,6 +16,7 @@ dependencies = ["fastapi==0.165.0",
 "langchain==1.5.2",
 "langchain-chroma==1.2.0",
 "Chroma==0.2.0",
-"langchain-huggingface==1.3.0"]
+"langchain-huggingface==1.3.0",
+"fastembed==0.9.1"]
 [tool.vercel]
 entrypoint = "backend.rag:app"
