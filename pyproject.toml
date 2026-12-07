@@ -15,6 +15,6 @@ dependencies = [
     "langchain-community==0.4.2",
     "langchain-core==1.8.5",
     "langchain-chroma==1.2.0",
-]
+    "rank_bm25==0.2.2"]
 [tool.vercel]
 entrypoint = "backend.rag:app"
