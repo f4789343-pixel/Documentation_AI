@@ -5,6 +5,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi==0.165.0",
     "uvicorn==0.55.0",
+    "requests==2.34.2",
     "python-dotenv==1.2.4",
     "python-multipart==0.0.34",
     "pydantic==2.14.4",
@@ -14,7 +15,6 @@ dependencies = [
     "langchain-community==0.4.2",
     "langchain-core==1.8.5",
     "langchain-chroma==1.2.0",
-    "nomic==3.9.0",
 ]
 [tool.vercel]
 entrypoint = "backend.rag:app"
