@@ -36,9 +36,9 @@ class AskRequest(BaseModel):
 
 class CompatibleNomicEmbeddings(Embeddings):
  def __init__(self, model, task_type, query_task_type):
-  self.api_key = os.getenv("NOMIC_API_KEY")
+  self.api_key = os.getenv("nomic_api_key")
   if not self.api_key:
-   raise ValueError("NOMIC_API_KEY environment variable is not set")
+   raise ValueError("nomic_api_key environment variable is not set")
   self.model = model
   self.task_type = task_type
   self.query_task_type = query_task_type
