@@ -10,11 +10,14 @@ from langchain_core.prompts import ChatPromptTemplate
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
+from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+import os
+import requests
 import uuid
 import time
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -33,12 +36,13 @@ class AskRequest(BaseModel):
 
 class CompatibleNomicEmbeddings(Embeddings):
  def __init__(self, model, task_type, query_task_type):
-  from nomic import embed
-
+  self.api_key = os.getenv("NOMIC_API_KEY")
+  if not self.api_key:
+   raise ValueError("NOMIC_API_KEY environment variable is not set")
   self.model = model
   self.task_type = task_type
   self.query_task_type = query_task_type
-  self.embed = embed
+  self.api_url = os.getenv("ATLAS_API_PATH", "https://api-atlas.nomic.ai").rstrip("/")
 
  def embed_documents(self, texts):
   return self._embed(texts, self.task_type)
@@ -49,12 +53,29 @@ class CompatibleNomicEmbeddings(Embeddings):
  def _embed(self, texts, task_type):
   if not all(isinstance(text, str) for text in texts):
    raise ValueError("Nomic only supports text documents, not images")
-  output = self.embed.text(
-   model=self.model,
-   texts=texts,
-   task_type=task_type,
+  batches = [texts[index:index + 10] for index in range(0, len(texts), 10)]
+  with ThreadPoolExecutor(max_workers=min(10, len(batches)) or 1) as executor:
+   results = executor.map(lambda batch: self._embed_batch(batch, task_type), batches)
+   return [embedding for batch in results for embedding in batch]
+
+ def _embed_batch(self, texts, task_type):
+  response = requests.post(
+   f"{self.api_url}/v1/embedding/text",
+   headers={
+    "Authorization": f"Bearer {self.api_key}",
+    "User-Agent": "doc-bot/1.0",
+   },
+   json={
+    "texts": texts,
+    "model": self.model,
+    "task_type": task_type,
+    "dimensionality": None,
+    "long_text_mode": "truncate",
+   },
+   timeout=60,
   )
-  return output["embeddings"]
+  response.raise_for_status()
+  return response.json()["embeddings"]
 
 def hybrid_retriever(chunks, vector_db):
   keyword_search = BM25Retriever.from_documents(chunks, k=3)
@@ -64,6 +85,7 @@ def hybrid_retriever(chunks, vector_db):
 
 @app.post("/upload")
 def load_documents(files: list[UploadFile] = File(...)):
+ t1 = time.perf_counter()
  documents = []
  for file in files:
   suffix = Path(file.filename or "").suffix.lower()
@@ -80,10 +102,10 @@ def load_documents(files: list[UploadFile] = File(...)):
    with file_path.open("wb") as destination:
     copyfileobj(file.file, destination) #copies uploaded file into destination file, it will copies chunks into destinaton instead of loading everything in ram which causes lagging and memory comsption with large files.
    documents.extend(loader_factory(str(file_path)).load())
-
+ t2 = time.perf_counter()
  text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
  chunks = text_splitter.split_documents(documents)
- start = time.perf_counter()
+ t3 = time.perf_counter()
  embedding_model = CompatibleNomicEmbeddings(
     model="nomic-embed-text-v1.5",
     task_type="search_document",
@@ -95,10 +117,14 @@ def load_documents(files: list[UploadFile] = File(...)):
     persist_directory="./chroma_db",
  )
  vector_db.add_documents(chunks, ids=[str(uuid.uuid4()) for _ in chunks])
- end = time.perf_counter()
- print(f"embed storing: {end - start:.2f}s")
+ t4 = time.perf_counter()
  retriever_model = hybrid_retriever(chunks, vector_db)
  app.state.retriever_model = retriever_model
+ t5 = time.perf_counter()
+ print(f"documet loading time: {t2-t1:.2f}")
+ print(f"chunking time: {t3-t2:.2f}")
+ print(f"embedings&storage time: {t4-t3:.2f}")
+ print(f"retrieving time: {t5-t4:.2f}")
  return {"message": "Documents uploaded successfully"}
 
 
@@ -125,16 +151,9 @@ def ask_question(request: AskRequest):
      answer:""")
 
  llm =  ChatOpenRouter(model="gpt-6-luna", temperature=0, max_tokens=300)# lower temperature may cause the model answer fixed while higher values allow more variation, max_token:300 the model can generate <= 300 tokens, 100 tokens == 75 words approaximatly. which are 225 words per 300 tokens roughly, it is not target model can generate lower than it but not greater than it.
-
  rag_chain = prompt | llm
  response = rag_chain.invoke({"context": context, "question": request.question})
  print(f"LLM response time: {time.perf_counter() - start:.2f}s")
  return {"answer": response.content}
 
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True))
-
-print("CURRENT DOCUMENTATION AI APP LOADED")
-print("APP TITLE:", app.title)
-print("REGISTERED ROUTES:")
-for route in app.routes: 
-    print(route.path)

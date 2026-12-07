@@ -13,16 +13,24 @@
 - **Github repository:** https://github.com/f4789343-pixel/Documentation_AI.git
 
 ### Optimization time(on average)
-- **upload time:** 1.46s
-- **Retrieval:** 0.18s
-- **Context preparation:** 0.00s
-- **LLM generation:**  3.39s
-- **total response time:** 7.20 seconds
-  
-* Initial requests may take longer to respond cause of free render host.
-* generation timing is also vary by questions and server availability.
-* Upload time is varied by file size, multiple files may take upload time: 23.55 seconds.
+**single text file**
 
+- **documet loading time:** 0.01s
+- **chunking time:** 0.00s
+- **embedings&storage time:** 2.30
+- **retrieving time:** 0.00
+- **LLM response time:** 2.90s
+
+**multiple files**
+- **documet loading time:** 0.10s
+- **chunking time:** 0.19s
+- **embedings&storage time:** 28.77s
+- **retrieving time:** 0.26s (depends on question)
+- **LLM response time:** 2.53s (depends on question)
+
+* Initial requests may take longer to respond cause of free vercel host.
+* generation timing is also vary by questions and server availability.
+* Upload time is varied by file size, multiple files may take more time.
 ## implementation
 * Load the documents using langchain_community.document_loaders
 * created splits for each document using the longchain RecursiveCharcterTextsplitter
