@@ -4,7 +4,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
 from langchain_community.retrievers import BM25Retriever
 from langchain_classic.retrievers import EnsembleRetriever
-from langchain_community.embeddings import FastEmbedEmbeddings
+from langchain_core.embeddings import Embeddings
 from langchain_openrouter import ChatOpenRouter
 from langchain_core.prompts import ChatPromptTemplate
 from pathlib import Path
@@ -15,11 +15,11 @@ from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+import uuid
 import time
-load_dotenv()
-
-app = FastAPI()
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+app = FastAPI(title="Documentation AI", version="1.0.0")
 FRONTEND_DIR = BASE_DIR/"frontend"
 app.add_middleware(
  CORSMiddleware,
@@ -30,6 +30,31 @@ app.add_middleware(
 
 class AskRequest(BaseModel):
   question: str
+
+class CompatibleNomicEmbeddings(Embeddings):
+ def __init__(self, model, task_type, query_task_type):
+  from nomic import embed
+
+  self.model = model
+  self.task_type = task_type
+  self.query_task_type = query_task_type
+  self.embed = embed
+
+ def embed_documents(self, texts):
+  return self._embed(texts, self.task_type)
+
+ def embed_query(self, text):
+  return self._embed([text], self.query_task_type)[0]
+
+ def _embed(self, texts, task_type):
+  if not all(isinstance(text, str) for text in texts):
+   raise ValueError("Nomic only supports text documents, not images")
+  output = self.embed.text(
+   model=self.model,
+   texts=texts,
+   task_type=task_type,
+  )
+  return output["embeddings"]
 
 def hybrid_retriever(chunks, vector_db):
   keyword_search = BM25Retriever.from_documents(chunks, k=3)
@@ -59,9 +84,17 @@ def load_documents(files: list[UploadFile] = File(...)):
  text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
  chunks = text_splitter.split_documents(documents)
  start = time.perf_counter()
- embedding_model = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5",cache_dir="/tmp/fastembed_cache") # If I use different dimension embedding model than previous one then I must have to change it's collection name.
- vector_db = Chroma(collection_name="information_bge_small_en_v1_5_384", embedding_function=embedding_model, persist_directory="./chroma_db")
- vector_db.add_documents(chunks)
+ embedding_model = CompatibleNomicEmbeddings(
+    model="nomic-embed-text-v1.5",
+    task_type="search_document",
+    query_task_type="search_query",
+) # If I use different dimension embedding model than previous one then I must have to change it's collection name.
+ vector_db = Chroma(
+    collection_name="documents",
+    embedding_function=embedding_model,
+    persist_directory="./chroma_db",
+ )
+ vector_db.add_documents(chunks, ids=[str(uuid.uuid4()) for _ in chunks])
  end = time.perf_counter()
  print(f"embed storing: {end - start:.2f}s")
  retriever_model = hybrid_retriever(chunks, vector_db)
@@ -99,3 +132,9 @@ def ask_question(request: AskRequest):
  return {"answer": response.content}
 
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True))
+
+print("CURRENT DOCUMENTATION AI APP LOADED")
+print("APP TITLE:", app.title)
+print("REGISTERED ROUTES:")
+for route in app.routes: 
+    print(route.path)
