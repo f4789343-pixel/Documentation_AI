@@ -9,7 +9,7 @@ from langchain_openrouter import ChatOpenRouter
 from langchain_core.prompts import ChatPromptTemplate
 from pathlib import Path
 from shutil import copyfileobj
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, UploadFile, HTTPException
@@ -24,6 +24,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 app = FastAPI(title="Documentation AI", version="1.0.0")
 FRONTEND_DIR = BASE_DIR/"frontend"
+CHROMA_DB_DIR = Path(
+ os.getenv(
+  "CHROMA_DB_DIR",
+  str(Path(gettempdir()) / "documentation_ai_chroma")
+  if os.getenv("VERCEL")
+  else str(BASE_DIR / "chroma_db"),
+ )
+)
 app.add_middleware(
  CORSMiddleware,
  allow_origins=["*"],
@@ -36,9 +44,9 @@ class AskRequest(BaseModel):
 
 class CompatibleNomicEmbeddings(Embeddings):
  def __init__(self, model, task_type, query_task_type):
-  self.api_key = os.getenv("nomic_api_key")
+  self.api_key = os.getenv("NOMIC_API_KEY")
   if not self.api_key:
-   raise ValueError("nomic_api_key environment variable is not set")
+   raise ValueError("NOMIC_API_KEY environment variable is not set")
   self.model = model
   self.task_type = task_type
   self.query_task_type = query_task_type
@@ -114,7 +122,7 @@ def load_documents(files: list[UploadFile] = File(...)):
  vector_db = Chroma(
     collection_name="documents",
     embedding_function=embedding_model,
-    persist_directory="./chroma_db",
+    persist_directory=str(CHROMA_DB_DIR),
  )
  vector_db.add_documents(chunks, ids=[str(uuid.uuid4()) for _ in chunks])
  t4 = time.perf_counter()
