@@ -11,6 +11,10 @@
 - **Frontend:** https://doc-bot-beryl.vercel.app/
 - **FastAPI Backend (swagger):** https://doc-bot-beryl.vercel.app/docs
 - **Github repository:** https://github.com/f4789343-pixel/Documentation_AI.git
+# Screenshot
+
+### Main Dashboard
+![Dashboard](<Screenshot 2026-12-25 124202.png>)
 
 ### Optimization time(on average)
 **single text file**
